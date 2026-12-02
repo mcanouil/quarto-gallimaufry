@@ -5,7 +5,12 @@
 #   extensions:
 #     gallimaufry:
 #       <module-name>: true
+# Set `enabled: false` under the same key to turn off every module.
 options:
+  enabled:
+    type: boolean
+    default: true
+    description: "Enable or disable gallimaufry."
   center-images:
     type: boolean
     default: false

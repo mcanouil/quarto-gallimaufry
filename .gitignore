@@ -10,3 +10,4 @@ docs/api/*.qmd
 .quarto/
 
 /.luarc.json
+/tests/_extensions/

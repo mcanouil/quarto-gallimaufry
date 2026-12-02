@@ -1,0 +1,14 @@
+---
+title: "disabled fixture"
+format: html
+filters:
+  - gallimaufry
+extensions:
+  gallimaufry:
+    enabled: false
+    language-filename-normalisation: true
+---
+
+```foo
+Unknown language.
+```

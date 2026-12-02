@@ -14,6 +14,11 @@ local EXTENSION_NAME = 'gallimaufry'
 
 local log = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/logging.lua'):gsub('%.lua$', ''))
 local meta_mod = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/metadata.lua'):gsub('%.lua$', ''))
+local schema = require(quarto.utils.resolve_path('_vendor/quarto-wizard/schema.lua'):gsub('%.lua$', ''))
+local check = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/schema-check.lua'):gsub('%.lua$', ''))
+
+--- The schema check, built once per render.
+local checker = check.new(schema, EXTENSION_NAME)
 
 --- Ordered list of bundled module names.
 local MODULES = {
@@ -95,7 +100,7 @@ end
 local function capture_config(meta)
   local cfg = meta_mod.get_extension_config(meta, EXTENSION_NAME) or {}
   for key, _ in pairs(cfg) do
-    if not MODULE_SET[key] then
+    if key ~= 'enabled' and not MODULE_SET[key] then
       log.log_warning(EXTENSION_NAME, "Unknown module '" .. key .. "'.")
     end
   end
@@ -113,4 +118,5 @@ for _, name in ipairs(MODULES) do
   end
 end
 
-return filters
+-- `check.guard` leaves every module idle when `enabled` is `false`.
+return check.guard(checker, filters)
