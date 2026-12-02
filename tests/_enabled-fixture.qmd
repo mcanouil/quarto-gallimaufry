@@ -1,0 +1,13 @@
+---
+title: "enabled fixture"
+format: html
+filters:
+  - gallimaufry
+extensions:
+  gallimaufry:
+    language-filename-normalisation: true
+---
+
+```foo
+Unknown language.
+```
