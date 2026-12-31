@@ -139,7 +139,12 @@ function M.process_pandoc(doc)
     end
     for i, block in ipairs(blocks) do
       local next_block = blocks[i + 1] or following
-      if block.t == 'Header' and block.level == slide_level then
+      if block.t == 'Header' and block.level < slide_level then
+        -- A new part ends the chain of the previous one.
+        chain = {}
+        at_slide_start = false
+        result:insert(block)
+      elseif block.t == 'Header' and block.level == slide_level then
         chain = { block }
         at_slide_start = true
         result:insert(block)
