@@ -18,6 +18,60 @@ local M = {}
 
 local engine = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/engine.lua'):gsub('%.lua$', ''))
 
+--- Whether a block is a section Div. Quarto 2 splits the document into these
+--- before `post-quarto`.
+--- @param block pandoc.Block|nil
+--- @return boolean
+local function is_section(block)
+  return block ~= nil and block.t == 'Div' and block.classes:includes('section')
+end
+
+--- Give the block that a section Div starts with, or the block itself.
+--- @param block pandoc.Block|nil
+--- @return pandoc.Block|nil
+local function first_block(block)
+  while is_section(block) do
+    block = block.content[1]
+  end
+  return block
+end
+
+--- Whether the document is split into one section Div for each slide. Quarto 2
+--- does this in Reveal.js, and a `---` then leaves no rule behind it.
+--- @param blocks pandoc.Blocks
+--- @return boolean
+local function is_split_into_slides(blocks)
+  if not quarto.doc.is_format('revealjs') or #blocks == 0 then
+    return false
+  end
+  for _, block in ipairs(blocks) do
+    if not is_section(block) then
+      return false
+    end
+  end
+  return true
+end
+
+--- Find the lowest heading level, through the section Divs. The title slide is
+--- left out, because its heading is the document title.
+--- @param blocks pandoc.Blocks
+--- @return integer|nil
+local function lowest_level(blocks)
+  local lowest = nil
+  for _, block in ipairs(blocks) do
+    local level = nil
+    if block.t == 'Header' then
+      level = block.level
+    elseif is_section(block) and not block.classes:includes('title-slide') then
+      level = lowest_level(block.content)
+    end
+    if level and (not lowest or level < lowest) then
+      lowest = level
+    end
+  end
+  return lowest
+end
+
 --- Detect the pre-shift heading level that corresponds to the slide level.
 --- With `shift-heading-level-by`, Pandoc shifts heading levels AFTER filters,
 --- so the AST still has the original (pre-shift) levels.
@@ -26,14 +80,7 @@ local engine = require(quarto.utils.resolve_path('_vendor/quarto-lua-modules/eng
 --- @return integer
 function M.detect_slide_level(blocks, meta)
   local slide_level = engine.slide_level(meta)
-  local min_level = nil
-  for _, block in ipairs(blocks) do
-    if block.t == 'Header' then
-      if not min_level or block.level < min_level then
-        min_level = block.level
-      end
-    end
-  end
+  local min_level = lowest_level(blocks)
   if not min_level then
     return slide_level
   end
@@ -44,43 +91,69 @@ function M.detect_slide_level(blocks, meta)
 end
 
 --- Replace each HorizontalRule with clones of the current heading chain.
+--- Where Quarto 2 has already split the slides, a section Div with no
+--- identifier stands for a slide that a `---` started.
 --- @param doc pandoc.Pandoc
 --- @return pandoc.Pandoc
 function M.process_pandoc(doc)
   local slide_level = M.detect_slide_level(doc.blocks, doc.meta)
+  local split = is_split_into_slides(doc.blocks)
   local chain = {}
   local at_slide_start = false
-  local new_blocks = pandoc.Blocks({})
 
-  for i, block in ipairs(doc.blocks) do
-    if block.t == 'Header' and block.level == slide_level then
-      chain = { block }
-      at_slide_start = true
-      new_blocks:insert(block)
-    elseif at_slide_start and block.t == 'Header' then
-      table.insert(chain, block)
-      new_blocks:insert(block)
-    elseif block.t == 'HorizontalRule' and #chain > 0 then
-      local next_block = doc.blocks[i + 1]
-      local next_is_header = next_block and next_block.t == 'Header'
-      local new_chain = {}
-      for _, h in ipairs(chain) do
-        if not next_is_header or h.level < next_block.level then
-          local clone = h:clone()
-          clone.identifier = ''
-          new_blocks:insert(clone)
-          table.insert(new_chain, clone)
-        end
+  --- Add clones of the headings that are above the heading of the next block.
+  --- @param result pandoc.Blocks
+  --- @param next_block pandoc.Block|nil
+  local function repeat_chain(result, next_block)
+    local next_is_header = next_block and next_block.t == 'Header'
+    local new_chain = {}
+    for _, h in ipairs(chain) do
+      if not next_is_header or h.level < next_block.level then
+        local clone = h:clone()
+        clone.identifier = ''
+        result:insert(clone)
+        table.insert(new_chain, clone)
       end
-      chain = new_chain
-      at_slide_start = true
-    else
-      at_slide_start = false
-      new_blocks:insert(block)
     end
+    chain = new_chain
+    at_slide_start = true
   end
 
-  doc.blocks = new_blocks
+  --- @param blocks pandoc.Blocks
+  --- @param starts_after_rule boolean Whether a `---` started these blocks
+  --- @param following pandoc.Block|nil The block that comes after these blocks
+  --- @return pandoc.Blocks
+  local function walk(blocks, starts_after_rule, following)
+    local result = pandoc.Blocks({})
+    if starts_after_rule and #chain > 0 then
+      repeat_chain(result, blocks[1])
+    end
+    for i, block in ipairs(blocks) do
+      local next_block = blocks[i + 1] or following
+      if block.t == 'Header' and block.level == slide_level then
+        chain = { block }
+        at_slide_start = true
+        result:insert(block)
+      elseif at_slide_start and block.t == 'Header' then
+        table.insert(chain, block)
+        result:insert(block)
+      elseif block.t == 'HorizontalRule' and #chain > 0 then
+        repeat_chain(result, first_block(next_block))
+      elseif is_section(block) then
+        local first = block.content[1]
+        local after_rule = split and block.identifier == '' and not is_section(first)
+            and not (first and first.t == 'Header' and first.level < slide_level)
+        block.content = walk(block.content, after_rule, next_block)
+        result:insert(block)
+      else
+        at_slide_start = false
+        result:insert(block)
+      end
+    end
+    return result
+  end
+
+  doc.blocks = walk(doc.blocks, false, nil)
   return doc
 end
 

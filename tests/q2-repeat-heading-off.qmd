@@ -1,0 +1,36 @@
+---
+title: "repeat-heading-off"
+format: revealjs
+filters:
+  - gallimaufry
+extensions:
+  gallimaufry:
+    enabled: false
+    repeat-heading: true
+---
+
+## Introduction
+
+Text.
+
+# Part
+
+## Section A
+
+### Topic 1
+
+One.
+
+---
+
+Continuation.
+
+---
+
+Second continuation.
+
+---
+
+### Topic 2
+
+Its own heading.
