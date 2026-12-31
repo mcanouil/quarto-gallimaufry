@@ -34,3 +34,9 @@ Second continuation.
 ### Topic 2
 
 Its own heading.
+
+# Second part
+
+---
+
+The slide of a part takes no heading.
