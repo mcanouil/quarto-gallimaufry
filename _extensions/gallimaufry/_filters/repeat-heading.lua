@@ -111,6 +111,15 @@ function M.process_pandoc(doc)
       if not next_is_header or h.level < next_block.level then
         local clone = h:clone()
         clone.identifier = ''
+        -- Quarto 2 turns a footnote into a Span with an identifier before this
+        -- filter runs. A second copy of it would repeat that identifier.
+        clone = clone:walk({
+          Span = function(span)
+            if span.identifier:match('^fnref%d+$') then
+              return {}
+            end
+          end,
+        })
         result:insert(clone)
         table.insert(new_chain, clone)
       end

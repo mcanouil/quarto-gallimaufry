@@ -21,6 +21,15 @@ headings() {
     sed -E 's/<h([1-6])[^>]*> */\1 /; s/ +$//'
 }
 
+# Report the identifiers that a page holds more than once.
+unique() {
+  local twice
+  twice="$(grep -oE ' id="[^"]*"' "$1" | sort | uniq -d)"
+  if [ -n "${twice}" ]; then
+    report "$1, ${engine}: identifiers that appear twice:${twice}"
+  fi
+}
+
 # Expect the number of slides that show a heading.
 expect() {
   local count
@@ -51,10 +60,15 @@ for engine in "${engines[@]}"; do
     expect "${page}" '2 Section A' 4
     expect "${page}" '3 Topic 1' 3
     expect "${page}" '3 Topic 2' 1
-    twice="$(grep -oE ' id="[^"]*"' "${page}" | sort | uniq -d)"
-    if [ -n "${twice}" ]; then
-      report "${page}, ${engine}: identifiers that appear twice:${twice}"
-    fi
+    unique "${page}"
+  fi
+  # The footnote of a repeated heading has identifiers in HTML.
+  if ! "${engine}" render q2-repeat-heading.qmd --to html </dev/null >"${log}" 2>&1; then
+    report "q2-repeat-heading.qmd does not render to HTML with ${engine}."
+    cat "${log}" >&2
+  else
+    expect q2-repeat-heading.html '2 Section A' 4
+    unique q2-repeat-heading.html
   fi
   page=q2-repeat-heading-off.html
   if [ -f "${page}" ]; then

@@ -17,7 +17,7 @@ Text.
 
 ## Section A
 
-### Topic 1
+### Topic 1^[A note.]
 
 One.
 
